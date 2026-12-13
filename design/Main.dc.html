@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Museum Freeze</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:#9cc3ff}a:hover{color:#cfe0ff}
+.mf-btn{font:12px Tahoma,Verdana,Geneva,sans-serif;background:#d4d0c8;border:2px outset #fff;padding:4px 10px;margin:0;cursor:pointer;min-height:30px;color:#111}
+.mf-btn:active{border-style:inset}
+.mf-on{border-style:inset;background:#bdb9b1;font-weight:bold}
+.mf-row{display:grid;grid-template-columns:118px 1fr 44px;align-items:center;gap:6px;font-size:12px}
+.mf-row input[type=range]{width:100%}
+.mf-sec{font-size:12px;font-weight:bold;margin:6px 0 1px;padding-bottom:3px;border-bottom:1px solid #9a9a9a}
+</style>
+</helmet>
+<div style="width: 1400px; height: 1120px; box-sizing: border-box; padding: 20px; display: flex; gap: 20px; align-items: flex-start; font-family: Tahoma, Verdana, Geneva, sans-serif; color: #111; background-color: {{ bg }}">
+<canvas ref="{{ setCanvas }}" width="1000" height="1080" role="img" aria-label="Museum Freeze: Image, B/W, XOR and Trace panels with a freezing timeline per person" style="width: 1000px; height: 1080px; display: block; flex-shrink: 0; background-color: {{ bg }}"></canvas>
+<video ref="{{ setVideo }}" src="/_blob/a49a25f4a6f2fcea450c5ec7606d070e" style="display: none"></video>
+<div style="width: 340px; flex-shrink: 0; background: #d4d0c8; border: 2px outset #ffffff; box-shadow: 1px 1px 0 #808080">
+<h1 style="margin: 0; padding: 5px 8px; font-size: 12px; font-weight: bold; color: #ffffff; background: linear-gradient(90deg, #0a246a, #3a6ea5)">Museum Freeze — Threshold Settings</h1>
+<div style="padding: 8px 12px 14px; display: flex; flex-direction: column; gap: 6px">
+<div class="mf-sec">Clip</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px">
+<button class="{{ clipA }}" onClick="{{ useA }}">IMG_4796 · two visitors</button>
+<button class="{{ clipB }}" onClick="{{ useB }}">IMG_4798 · one visitor</button>
+<button class="{{ clipC }}" onClick="{{ useC }}">IMG_4797 · three visitors</button>
+</div>
+<div class="mf-sec">Display</div>
+<label class="mf-row">look <select value="{{ look }}" onChange="{{ sLook }}" class="mf-btn"><option value="fz">ImageFZ (sampled)</option><option value="live">live (every frame)</option></select><span></span></label>
+<label class="mf-row">sample rate <input type="range" min="1" max="6" step="1" value="{{ hz }}" onChange="{{ sHz }}"><span>{{ hz }} Hz</span></label>
+<label style="font-size: 12px"><input type="checkbox" checked="{{ statues }}" onChange="{{ tStatues }}"> count the statues too</label>
+<label style="font-size: 12px"><input type="checkbox" checked="{{ evil }}" onChange="{{ tEvil }}"> when someone freezes, the trace asks “EVIL?”</label>
+<label class="mf-row">squiggle <input type="range" min="0" max="4" step="0.25" value="{{ squiggle }}" onChange="{{ sSquiggle }}"><span>{{ squiggle }}×</span></label>
+<label class="mf-row">trace fade <input type="range" min="0" max="40" value="{{ fade }}" onChange="{{ sFade }}"><span>{{ fade }}</span></label>
+<div class="mf-sec">Freezing</div>
+<label class="mf-row">body changed &lt; <input type="range" min="2" max="60" step="1" value="{{ cutoff }}" onChange="{{ sCutoff }}"><span>{{ cutoff }}%</span></label>
+<label class="mf-row">min freeze <input type="range" min="0" max="3" step="0.5" value="{{ minFreeze }}" onChange="{{ sMinFreeze }}"><span>{{ minFreeze }} s</span></label>
+<p style="margin: 0; font-size: 11px; line-height: 1.45; color: #222">A sample counts as frozen when less than this share of a person's silhouette changes since the previous sample, for at least the minimum time.</p>
+<div class="mf-sec">Playback</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px; align-items: center">
+<button class="mf-btn" onClick="{{ togglePause }}">{{ pauseLabel }}</button>
+<button class="mf-btn" onClick="{{ restart }}">Restart</button>
+<label style="font-size: 12px">speed <select value="{{ rate }}" onChange="{{ sRate }}" class="mf-btn"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1">1×</option></select></label>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 4px">
+<button class="mf-btn" onClick="{{ saveFrame }}">Save frame</button>
+<button class="mf-btn" onClick="{{ saveTrace }}">Save trace</button>
+</div>
+<p style="margin: 4px 0 0; font-size: 11px; line-height: 1.4; color: #b00000; min-height: 14px">{{ msg }}</p>
+<div class="mf-sec">How it was made</div>
+<p style="margin: 0; font-size: 11px; line-height: 1.45; color: #222">People were found frame by frame with a segmentation model (YOLO11m-seg) and tracked one by one. The model also called both statues “person”; they are kept, as statues, in their own colour. The handheld camera was held still in software: the room stays fixed while the phone’s view drifts across it, over a dimmed backdrop of the whole gallery. A statue never moves, so any “change” it shows comes from visitors passing in front of it and from leftover wobble in that stabilization.</p>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"bg":{"editor":"color","default":"#000000","options":["#000000","#1a1a1a","#4a4a4a","#c8c8c8"]},"$preview":{"width":1400,"height":1120}}'>
+class Component extends DCLogic {
+  init() {
+    if (this.P) return;
+    this.P = { look: 'fz', hz: 2, statues: true, fade: 0, cutoff: 15, minFreeze: 1, rate: 1, evil: true, writeTime: 3, squiggle: 1 };
+    this.jobs = {}; this.prevStepF = -1;
+    this.CLIPS = {
+      a: { video: '/_blob/a49a25f4a6f2fcea450c5ec7606d070e', data: '/_blob/c8eac54e26bcac4443c5bc8e93696c65' },
+      b: { video: '/_blob/9be9fe69e0a19090ca84b6d7737e4cf2', data: '/_blob/a9ddf02143e744bf46227792addad349' },
+      c: { video: '/_blob/08158e81b8a142ff80ecee02a4ed4730', data: '/_blob/c8fce6dce32961c5ef9bcb457150bc6a' }
+    };
+    this.cache = {}; this.clip = 'a'; this.D = null; this.paused = false; this.lastF = -1; this.lastSample = -1; this.msg = '';
+  }
+  mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  componentDidMount() {
+    this.init();
+    this.tex = this.mk(470, 400); const t = this.tex.getContext('2d');
+    t.fillStyle = '#f0f2ec'; t.fillRect(0, 0, 470, 400); t.fillStyle = '#dee1da';
+    for (let y = 1; y < 400; y += 3) for (let x = y % 2; x < 470; x += 3) t.fillRect(x, y, 1, 1);
+    const loop = () => { this.raf = requestAnimationFrame(loop); this.tick(); };
+    this.raf = requestAnimationFrame(loop);
+    this.load('a');
+  }
+  componentWillUnmount() { cancelAnimationFrame(this.raf); }
+  setP(o) { Object.assign(this.P, o); if (o.cutoff !== undefined || o.minFreeze !== undefined || o.hz !== undefined || o.statues !== undefined) this.score(); this.setState({ n: ((this.state && this.state.n) || 0) + 1 }); }
+
+  // ---------- data ----------
+  load(id) {
+    this.clip = id; this.D = null; this.setP({});
+    const C = this.CLIPS[id], go = D => {
+      this.D = D; const W = D.maskW, H = D.maskH;
+      this.grayC = this.mk(D.videoW, D.videoH); this.bwC = this.mk(W, H); this.xorC = this.mk(W, H);
+      this.bwI = this.bwC.getContext('2d').createImageData(W, H); this.xorI = this.xorC.getContext('2d').createImageData(W, H);
+      this.trace = this.mk(W * 3, H * 3); this.tctx = this.trace.getContext('2d');
+      this.centroids(); this.score(); this.reset();
+      const v = this.video; v.src = C.video; v.muted = true; v.loop = true; v.playsInline = true; v.playbackRate = this.P.rate;
+      const p = v.play(); if (p && p.catch) p.catch(() => this.say('Press Play to start the video.'));
+      this.paused = false; this.setP({});
+    };
+    if (this.cache[id]) go(this.cache[id]);
+    else fetch(C.data).then(r => r.json()).then(D => { this.cache[id] = D; if (this.clip === id) go(D); }).catch(() => this.say('Could not load the clip data.'));
+  }
+  say(m) { this.msg = m; this.setState({ n: ((this.state && this.state.n) || 0) + 1 }); }
+  shown(t) { return t.role === 'visitor' || this.P.statues; }
+  runs(f, id) { const fr = this.D.masks[f]; return (fr && fr[id]) || null; }
+  area(r) { let s = 0; for (let i = 1; i < r.length; i += 2) s += r[i]; return s; }
+  // overlap of two run lists (both sorted): the XOR area is |a| + |b| - 2·overlap
+  overlap(a, b) {
+    let i = 0, j = 0, s = 0;
+    while (i < a.length && j < b.length) {
+      const a0 = a[i], a1 = a0 + a[i + 1], b0 = b[j], b1 = b0 + b[j + 1];
+      const lo = Math.max(a0, b0), hi = Math.min(a1, b1); if (hi > lo) s += hi - lo;
+      if (a1 < b1) i += 2; else j += 2;
+    }
+    return s;
+  }
+  centroids() {
+    const D = this.D, W = D.maskW; this.cent = {};
+    for (const t of D.tracks) {
+      const c = new Array(D.frames).fill(null);
+      for (let f = 0; f < D.frames; f++) {
+        const r = this.runs(f, t.id); if (!r) continue;
+        let n = 0, sx = 0, sy = 0;
+        for (let i = 0; i < r.length; i += 2) for (let p = r[i]; p < r[i] + r[i + 1]; p++) { n++; sx += p % W; sy += (p / W) | 0; }
+        if (n > 40) c[f] = [sx / n, sy / n];
+      }
+      this.cent[t.id] = c;
+    }
+  }
+  // one score per sample per person: share of the silhouette that changed since the previous sample
+  score() {
+    const D = this.D; if (!D) return;
+    const L = Math.max(1, Math.round(D.fps / this.P.hz)), minRun = Math.round(this.P.minFreeze * this.P.hz);
+    this.lag = L; this.S = {};
+    for (const t of D.tracks) {
+      const s = [];
+      for (let f = L; f < D.frames; f += L) {
+        const a = this.runs(f, t.id), b = this.runs(f - L, t.id);
+        if (!a || !b) { s.push({ t: f / D.fps, f, ratio: null, frozen: false }); continue; }
+        const A = this.area(a), B = this.area(b);
+        if (A < 50 || B < 50) { s.push({ t: f / D.fps, f, ratio: null, frozen: false }); continue; }
+        const ratio = (A + B - 2 * this.overlap(a, b)) / ((A + B) / 2);
+        s.push({ t: f / D.fps, f, ratio, frozen: ratio * 100 < this.P.cutoff });
+      }
+      for (let i = 0; i < s.length;) {
+        if (!s[i].frozen) { i++; continue; }
+        let e = i; while (e < s.length && s[e].frozen) e++;
+        if (e - i < minRun) for (let k = i; k < e; k++) s[k].frozen = false;
+        i = e;
+      }
+      this.S[t.id] = s;
+    }
+  }
+  reset() { this.lastF = -1; this.lastSample = -1; this.lastC = {}; this.jobs = {}; this.prevStepF = -1; if (this.tctx) { this.tctx.fillStyle = '#fff'; this.tctx.fillRect(0, 0, this.trace.width, this.trace.height); } }
+
+  // ---------- loop ----------
+  tick() {
+    const D = this.D, v = this.video;
+    if (D && v && v.readyState >= 2) {
+      const f = Math.min(D.frames - 1, Math.floor(v.currentTime * D.fps + 0.001));
+      if (f < this.lastF - 5) this.reset();
+      if (f !== this.lastF) { this.step(f); this.lastF = f; }
+    }
+    this.render();
+  }
+  step(f) {
+    const D = this.D, P = this.P, live = P.look === 'live';
+    const sample = Math.floor(f / this.lag);
+    const update = live || sample !== this.lastSample;
+    if (!update) return;
+    this.lastSample = sample; this.shownF = f;
+    this.grayC.getContext('2d').drawImage(this.video, 0, 0, D.videoW, D.videoH);
+    const g = live ? Math.max(0, f - 1) : Math.max(0, f - this.lag);       // XOR partner: the previous frame, or the previous sample
+    this.paint(this.bwI, this.bwC, f, null);
+    this.paint(this.xorI, this.xorC, f, g);
+    // traces: one path per person, in the fixed room
+    const tc = this.tctx, k = 3;
+    if (P.fade > 0) { tc.fillStyle = 'rgba(255,255,255,' + (P.fade / 255) + ')'; tc.fillRect(0, 0, this.trace.width, this.trace.height); }
+    const df = this.prevStepF >= 0 && f > this.prevStepF ? f - this.prevStepF : 1; this.prevStepF = f;
+    D.tracks.forEach((t, i) => {
+      if (!this.shown(t)) return;
+      const c = this.cent[t.id][f], p = this.lastC[t.id];
+      tc.strokeStyle = this.ink(t, i); tc.lineWidth = t.role === 'statue' ? 1.4 : 1.8; tc.lineCap = 'round'; tc.lineJoin = 'round';
+      // frozen: the pen leaves the trail and writes "EVIL?" where the person stopped
+      const st = this.sampleAt(t, f / D.fps);
+      if (P.evil && st && st.frozen && (c || this.jobs[t.id])) {
+        let j = this.jobs[t.id];
+        if (!j) {
+          j = this.jobs[t.id] = this.evilJob(c, t.id * 7919 + f);
+          if (p) { tc.beginPath(); tc.moveTo(p[0] * k, p[1] * k); tc.lineTo(j.pts[0][0], j.pts[0][1]); tc.stroke(); }
+        }
+        const to = Math.min(j.pts.length - 1, j.i + Math.ceil(j.pts.length * df / (D.fps * P.writeTime)));
+        for (let q = j.i + 1; q <= to; q++) {               // letters solid, joins between letters as faint hairlines
+          tc.globalAlpha = j.faint[q - 1] ? 0.22 : 1; tc.lineWidth = j.faint[q - 1] ? 0.8 : 2.2;
+          tc.beginPath(); tc.moveTo(j.pts[q - 1][0], j.pts[q - 1][1]); tc.lineTo(j.pts[q][0], j.pts[q][1]); tc.stroke();
+        }
+        tc.globalAlpha = 1; tc.lineWidth = t.role === 'statue' ? 1.4 : 1.8; j.i = Math.max(j.i, to);
+        this.lastC[t.id] = [j.pts[j.i][0] / k, j.pts[j.i][1] / k];
+        return;
+      }
+      if (this.jobs[t.id]) {                                 // moving again: join the word to where they are now
+        delete this.jobs[t.id];
+        if (c && p) { tc.beginPath(); tc.moveTo(p[0] * k, p[1] * k); tc.lineTo(c[0] * k, c[1] * k); tc.stroke(); }
+        this.lastC[t.id] = c || null; return;
+      }
+      if (!c) { this.lastC[t.id] = null; return; }
+      if (p && Math.hypot(c[0] - p[0], c[1] - p[1]) < 40) {
+        tc.beginPath(); tc.moveTo(p[0] * k, p[1] * k); tc.lineTo(c[0] * k, c[1] * k); tc.stroke();
+      }
+      this.lastC[t.id] = c;
+    });
+  }
+  // "EVIL?" as one continuous, wobbly cursive stroke, centred on the person, in trace-canvas pixels
+  evilJob(c, seed) {
+    let a = seed % 2147483647 || 1; const rnd = () => (a = a * 16807 % 2147483647) / 2147483647;
+    // letter strokes (unit height); the pen is joined between letters by faint hairlines
+    const LET = [
+      [[0.55,0.05],[0.3,0],[0.05,0.03],[0,0.25],[0.03,0.5],[0.42,0.47],[0.06,0.53],[0,0.76],[0.04,1],[0.3,0.97],[0.55,1]],
+      [[0.8,0],[0.9,0.5],[1.02,1],[1.13,0.5],[1.26,0]],
+      [[1.5,0],[1.5,0.5],[1.51,1]],
+      [[1.78,0],[1.79,0.5],[1.8,1],[2.05,0.98],[2.28,1]],
+      [[2.48,0.2],[2.6,0.02],[2.8,0.06],[2.85,0.22],[2.76,0.39],[2.66,0.5],[2.63,0.67],[2.62,0.78]],
+      [[2.62,0.93],[2.67,0.97],[2.62,1.01],[2.58,0.96],[2.62,0.93]]
+    ];
+    const cr = (G, steps, faint, pts, fl) => {                    // Catmull-Rom through guide points
+      for (let n = 0; n < G.length - 1; n++) {
+        const p0 = G[Math.max(0, n - 1)], p1 = G[n], p2 = G[n + 1], p3 = G[Math.min(G.length - 1, n + 2)];
+        for (let s = 0; s < steps; s++) {
+          const t = s / steps, t2 = t * t, t3 = t2 * t;
+          pts.push([0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+                    0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]);
+          fl.push(faint);
+        }
+      }
+    };
+    const pts = [], fl = [];
+    LET.forEach((G, li) => {
+      cr(G, 8, false, pts, fl);
+      const e = G[G.length - 1], nx = LET[li + 1];
+      if (nx) { const b = nx[0]; cr([e, [(e[0] + b[0]) / 2, Math.max(e[1], b[1]) * 0.5 + 0.3], b], 6, true, pts, fl); }
+      else { pts.push(e); fl.push(false); }
+    });
+    const k = 3, h = this.D.maskH * k * (0.075 + 0.02 * rnd()), w = 2.86 * h;
+    const cx = (c ? c[0] : this.D.maskW / 2) * k, cy = (c ? c[1] : this.D.maskH / 2) * k;
+    const f1 = 0.22 + 0.12 * rnd(), f2 = 0.05 + 0.04 * rnd(), ph = 6.28 * rnd(), amp = h * (0.014 + 0.012 * rnd()) * (this.P ? this.P.squiggle : 1), tilt = (rnd() - 0.5) * 0.25;
+    const out = pts.map((q, n) => {
+      const nx = pts[Math.min(pts.length - 1, n + 1)][0] - pts[Math.max(0, n - 1)][0], ny = pts[Math.min(pts.length - 1, n + 1)][1] - pts[Math.max(0, n - 1)][1];
+      const L = Math.hypot(nx, ny) || 1, wob = amp * (Math.sin(n * f1 + ph) + 0.6 * Math.sin(n * f2 * 3.1 + ph * 2)) + amp * 0.25 * (rnd() - 0.5);
+      const x = q[0] * h + (-ny / L) * wob / h * h, y = q[1] * h + (nx / L) * wob / h * h;
+      return [cx - w / 2 + x + tilt * (y - h / 2), cy - h / 2 + y - tilt * 0.3 * (x - w / 2)];
+    });
+    return { pts: out, faint: fl, i: 0 };
+  }
+  ink(t, i) { return t.role === 'statue' ? '#a9a9a9' : ['#1e1e1e', '#5a5a5a', '#7a7a7a'][i % 3]; }
+  // visitors in red; statues, when counted, in pale stone
+  paint(img, cv, f, g) {
+    const D = this.D, d = img.data, N = D.maskW * D.maskH;
+    d.fill(0); for (let i = 3; i < d.length; i += 4) d[i] = 255;
+    const mark = (r, col) => { if (!r) return; for (let i = 0; i < r.length; i += 2) for (let p = r[i]; p < r[i] + r[i + 1]; p++) { const q = 4 * p; d[q] = col[0]; d[q + 1] = col[1]; d[q + 2] = col[2]; } };
+    if (g === null) {
+      for (const t of D.tracks) if (this.shown(t)) mark(this.runs(f, t.id), t.role === 'statue' ? [190, 186, 176] : [232, 54, 58]);
+    } else {
+      if (!this.tmpA || this.tmpA.length !== N) { this.tmpA = new Uint8Array(N); }
+      for (const t of D.tracks) {
+        if (!this.shown(t)) continue;
+        const a = this.runs(f, t.id), b = this.runs(g, t.id), m = this.tmpA; m.fill(0);
+        if (a) for (let i = 0; i < a.length; i += 2) for (let p = a[i]; p < a[i] + a[i + 1]; p++) m[p] ^= 1;
+        if (b) for (let i = 0; i < b.length; i += 2) for (let p = b[i]; p < b[i] + b[i + 1]; p++) m[p] ^= 1;
+        const col = t.role === 'statue' ? [190, 186, 176] : [232, 54, 58];
+        for (let p = 0; p < N; p++) if (m[p]) { const q = 4 * p; d[q] = col[0]; d[q + 1] = col[1]; d[q + 2] = col[2]; }
+      }
+    }
+    cv.getContext('2d').putImageData(img, 0, 0);
+  }
+
+  // ---------- drawing ----------
+  render() {
+    const c = this.canvas; if (!c) return;
+    const x = c.getContext('2d'), F = 'Tahoma, Verdana, Geneva, sans-serif', D = this.D;
+    const bg = this.props.bg ?? '#000000', h = bg.replace('#', '');
+    const lum = parseInt(h.substr(0, 2), 16) * 0.299 + parseInt(h.substr(2, 2), 16) * 0.587 + parseInt(h.substr(4, 2), 16) * 0.114;
+    const dark = !(lum >= 140), ink = dark ? '#e8e8e8' : '#141414', ink2 = dark ? '#bdbdbd' : '#323232';
+    x.fillStyle = bg; x.fillRect(0, 0, 1000, 1080);
+    const t = D ? (this.shownF ?? 0) / D.fps : 0, now = D ? Math.max(0, this.lastF) / D.fps : 0;
+    // information
+    x.fillStyle = ink; x.font = 'bold 13px ' + F; x.fillText('Information', 20, 24);
+    const z = n => String(n).padStart(2, '0');
+    const cols = ['Clip', 'Elapsed Time', 'Frozen Now', 'Changed Area'], cw = [250, 130, 130, 150];
+    let fn = 0, shown = 0, chg = '–';
+    if (D) for (const tr of D.tracks) {
+      if (!this.shown(tr)) continue; shown++;
+      const s = this.sampleAt(tr, now); if (s && s.frozen) fn++;
+      if (tr.role === 'visitor' && s && s.ratio !== null && chg === '–') chg = Math.round(s.ratio * 100) + '% (' + tr.name + ')';
+    }
+    const vals = [D ? D.title.split(' · ')[0] : 'loading…', z(Math.floor(now / 60)) + ':' + z(Math.floor(now % 60)) + '.' + Math.floor((now % 1) * 10), fn + ' of ' + shown, chg];
+    let cx = 20; x.font = '12px ' + F;
+    for (let i = 0; i < 4; i++) {
+      x.fillStyle = '#e4e7e2'; x.strokeStyle = '#aaaaaa'; x.lineWidth = 1;
+      x.fillRect(cx, 32, cw[i], 22); x.strokeRect(cx + 0.5, 32.5, cw[i], 22); x.fillRect(cx, 54, cw[i], 22); x.strokeRect(cx + 0.5, 54.5, cw[i], 22);
+      x.fillStyle = '#1e1e1e'; x.fillText(cols[i], cx + 6, 48); x.fillText(vals[i], cx + 6, 70); cx += cw[i];
+    }
+    // one freezing lamp per person
+    x.fillStyle = ink; x.font = 'bold 13px ' + F; x.fillText('Freezing', 700, 24);
+    if (D) D.tracks.forEach((tr, i) => {
+      const y = 34 + i * 17, s = this.sampleAt(tr, now), on = this.shown(tr) && s && s.frozen;
+      x.fillStyle = !this.shown(tr) ? '#2a2a2a' : on ? '#8fd16a' : '#1e3a1c'; x.fillRect(700, y, 60, 13);
+      x.strokeStyle = '#787878'; x.strokeRect(700.5, y + 0.5, 60, 13);
+      const done = (this.S[tr.id] || []).filter(q => q.t <= now && q.ratio !== null), frz = done.filter(q => q.frozen).length;
+      x.fillStyle = this.shown(tr) ? ink : '#666'; x.font = '11px ' + F;
+      x.fillText(tr.name + (tr.role === 'statue' ? ' (statue)' : '') + (done.length ? '  ' + Math.round(100 * frz / done.length) + '%' : ''), 768, y + 11);
+    });
+    x.fillStyle = ink2; x.font = '11px ' + F; x.fillText(D ? D.title + '  ·  camera held still in software' : '', 20, 100);
+    // panels
+    const box = (label, px, py, src, w, h, dark2) => {
+      x.fillStyle = ink; x.font = 'bold 14px ' + F; x.fillText(label, px, py - 10);
+      x.drawImage(this.tex, px, py);
+      x.strokeStyle = '#ffffff'; x.lineWidth = 2; x.strokeRect(px + 1, py + 1, 468, 398);
+      x.strokeStyle = '#b4bab2'; x.lineWidth = 1; x.strokeRect(px + 0.5, py + 0.5, 470, 400);
+      const iw = 430, ih = 360, ix = px + 20, iy = py + 20;
+      x.fillStyle = dark2 ? '#000' : '#fff'; x.fillRect(ix, iy, iw, ih);
+      if (src && w) {
+        const s = Math.min(iw / w, ih / h), dw = w * s, dh = h * s;
+        x.imageSmoothingEnabled = label === 'Image' || label === 'Trace';
+        x.drawImage(src, ix + (iw - dw) / 2, iy + (ih - dh) / 2, dw, dh);
+        x.imageSmoothingEnabled = true;
+      }
+      x.strokeStyle = '#969696'; x.strokeRect(ix + 0.5, iy + 0.5, iw, ih);
+    };
+    box('Image', 20, 130, D && this.grayC, D && D.videoW, D && D.videoH, true);
+    box('B/W', 510, 130, D && this.bwC, D && D.maskW, D && D.maskH, true);
+    box('XOR', 20, 560, D && this.xorC, D && D.maskW, D && D.maskH, true);
+    box('Trace', 510, 560, D && this.trace, D && D.maskW * 3, D && D.maskH * 3, false);
+    this.timeline(x, F, ink, ink2, now);
+  }
+  sampleAt(tr, now) { const s = this.S && this.S[tr.id]; if (!s || !s.length) return null; const i = Math.min(s.length - 1, Math.floor(now * this.P.hz) - 1); return i >= 0 ? s[i] : null; }
+  timeline(x, F, ink, ink2, now) {
+    const D = this.D; if (!D) return;
+    const TX = 150, TY = 992, TW = 830, rows = D.tracks.length, RH = Math.min(14, Math.floor(46 / rows));
+    const TH = rows * (RH + 3) + 5, sx = s => TX + s / D.duration * TW;
+    x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(10, TY - 18, 980, TH + 36);
+    x.fillStyle = '#000'; x.fillRect(TX, TY, TW, TH);
+    D.tracks.forEach((tr, i) => {
+      const y = TY + 4 + i * (RH + 3), on = this.shown(tr);
+      x.fillStyle = on ? ink : '#666'; x.font = '11px ' + F; x.textAlign = 'right';
+      x.fillText(tr.name + (tr.role === 'statue' ? ' (statue)' : ''), TX - 8, y + RH - 2); x.textAlign = 'left';
+      if (!on) return;
+      const w = Math.max(1, TW / D.duration / this.P.hz - 1);
+      for (const s of this.S[tr.id]) {
+        if (s.t > now + 1e-6 || s.ratio === null) continue;
+        const a = Math.min(1, s.ratio / 1.5);
+        x.fillStyle = s.frozen ? '#96e16e' : 'rgb(' + Math.round(30 + 50 * a) + ',' + Math.round(80 + 70 * a) + ',30)';
+        x.fillRect(sx(s.t) - w, y, w, RH);
+      }
+    });
+    x.strokeStyle = '#ffeb3c'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(sx(now), TY); x.lineTo(sx(now), TY + TH); x.stroke();
+    x.fillStyle = ink2; x.font = '10px ' + F; x.textAlign = 'center';
+    for (let s = 0; s <= Math.floor(D.duration); s++) x.fillText(String(s), sx(s), TY + TH + 13);
+    x.textAlign = 'left'; x.fillText('bright = frozen   ·   s', TX + TW - 120, TY - 5);
+  }
+  save(cv, name) { const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = name; a.click(); }
+
+  renderVals() {
+    this.init();
+    const P = this.P, num = k => e => this.setP({ [k]: parseFloat(e.target.value) });
+    return {
+      bg: this.props.bg ?? '#000000',
+      setCanvas: el => { this.canvas = el; },
+      setVideo: el => { if (el) { this.video = el; el.muted = true; el.playsInline = true; } },
+      clipA: this.clip === 'a' ? 'mf-btn mf-on' : 'mf-btn', clipB: this.clip === 'b' ? 'mf-btn mf-on' : 'mf-btn', clipC: this.clip === 'c' ? 'mf-btn mf-on' : 'mf-btn', useC: () => this.load('c'),
+      useA: () => this.load('a'), useB: () => this.load('b'),
+      look: P.look, sLook: e => { this.setP({ look: e.target.value }); this.lastSample = -1; },
+      hz: P.hz, sHz: e => { this.setP({ hz: parseFloat(e.target.value) }); this.reset(); },
+      statues: P.statues, tStatues: e => { this.setP({ statues: e.target.checked }); this.lastSample = -1; },
+      fade: P.fade, sFade: num('fade'), squiggle: P.squiggle, sSquiggle: num('squiggle'), evil: P.evil, tEvil: e => { this.setP({ evil: e.target.checked }); this.reset(); if (this.video) this.video.currentTime = 0; }, cutoff: P.cutoff, sCutoff: num('cutoff'), minFreeze: P.minFreeze, sMinFreeze: num('minFreeze'),
+      rate: String(P.rate), sRate: e => { this.setP({ rate: parseFloat(e.target.value) }); if (this.video) this.video.playbackRate = this.P.rate; },
+      pauseLabel: this.paused ? 'Play' : 'Pause',
+      togglePause: () => { this.paused = !this.paused; if (this.video) { if (this.paused) this.video.pause(); else this.video.play(); } this.setP({}); },
+      restart: () => { if (this.video) this.video.currentTime = 0; this.reset(); },
+      saveFrame: () => this.canvas && this.save(this.canvas, 'museum-freeze.png'),
+      saveTrace: () => this.trace && this.save(this.trace, 'museum-trace.png'),
+      msg: this.msg
+    };
+  }
+}
+</script>
+</body>
+</html>
